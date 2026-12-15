@@ -1,0 +1,3 @@
+import {performance} from 'node:perf_hooks';
+const url='http://127.0.0.1:'+(process.env.HANDOFF_PORT||8765)+'/api/board',samples=[];const parallel=12,per=50;const start=performance.now();
+await Promise.all(Array.from({length:parallel},async()=>{for(let i=0;i<per;i++){const at=performance.now(),r=await fetch(url);if(!r.ok)throw Error('HTTP '+r.status);await r.arrayBuffer();samples.push(performance.now()-at)}}));const elapsed=performance.now()-start;samples.sort((a,b)=>a-b);console.log(JSON.stringify({route:'/api/board',parallel,requests:samples.length,rps:Math.round(samples.length*1000/elapsed),p95_ms:+samples[Math.floor(samples.length*.95)].toFixed(2)}))

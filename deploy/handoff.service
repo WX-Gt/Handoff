@@ -1,0 +1,23 @@
+[Unit]
+Description=Handoff team coordinator
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=handoff
+Group=handoff
+WorkingDirectory=/opt/handoff
+EnvironmentFile=/etc/handoff/server.env
+ExecStart=/opt/handoff/handoff
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/handoff
+
+[Install]
+WantedBy=multi-user.target

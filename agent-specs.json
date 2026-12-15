@@ -1,0 +1,35 @@
+{
+  "external": {
+    "executor": "通用文件交接",
+    "account": "",
+    "args": [],
+    "tools": "复制交接提示词后由 Agent 读取任务文件，按约定回交成果。"
+  },
+  "codex": {
+    "executor": "Codex",
+    "account": "codex-local",
+    "args": [
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "--ephemeral",
+      "--sandbox",
+      "read-only",
+      "-o"
+    ],
+    "tools": "Codex CLI 在临时目录的只读沙箱运行，工具和网络能力取决于本机配置。"
+  },
+  "claude": {
+    "executor": "Claude Code",
+    "account": "claude-local",
+    "args": [
+      "-p",
+      "--tools",
+      "",
+      "--no-session-persistence",
+      "--output-format",
+      "text"
+    ],
+    "tools": "Claude Code 在临时目录运行，--tools 为空字符串，内置工具关闭。"
+  }
+}

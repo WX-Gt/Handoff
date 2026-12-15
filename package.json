@@ -1,0 +1,37 @@
+{
+  "name": "handoff-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node team-start.mjs",
+    "test": "node start.mjs --test",
+    "test:handoff": "npm run build:team && node offline-browser.mjs --planning && node offline-browser.mjs --files-only && node offline-browser.mjs --sync && node offline-browser.mjs && node offline-browser.mjs --legacy",
+    "build": "esbuild ui.tsx --bundle --minify --outfile=public/ui.js",
+    "build:team": "esbuild team-entry.tsx --jsx=automatic --bundle --minify --outfile=public/team.js",
+    "team": "node team-start.mjs",
+    "solo": "node team-start.mjs --solo",
+    "legacy": "node start.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-sdk-client": "0.0.1-rc.1",
+    "mdast-util-to-string": "^4.0.0",
+    "remark-parse": "^11.0.0",
+    "unified": "^11.0.5",
+    "mem0ai": "3.3.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "playwright-core": "^1.65.2"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WX-Gt/Handoff.git"
+  }
+}

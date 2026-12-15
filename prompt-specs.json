@@ -1,0 +1,23 @@
+{
+  "document": {
+    "label": "研发评估文档",
+    "offline": "从第二行起填写完整的 Markdown 正文，包含依据编号和验收结果。如交付确实需要更新项目，可在正文末尾附一个语言为 handoff-change 的三反引号代码块，其中只填 JSON 对象。field 选 goal、architecture、now、next、later、memory 或 task，title 为标题，content 为新增段落或下一阶段任务的验收标准，reason 说明交付依据。无变更时省略。",
+    "defaultAgent": "codex",
+    "validation": "提交非空 Markdown 文档。",
+    "template": "输出简明中文 Markdown 研发评估。包括需求、适用依据编号、风险、验收条件和待确认项。注明实际核验的证据。遇到环境限制时说明实际情况。如交付确实需要更新项目，可在正文末尾附一个语言为 handoff-change 的三反引号代码块，其中只填 JSON 对象。field 选 goal、architecture、now、next、later、memory 或 task，title 为标题，content 为新增段落或下一阶段任务的验收标准，reason 说明交付依据。无变更时省略。以下为用户任务与交接材料。\n任务：{{.Title}}\n验收标准：{{.Criteria}}\n项目资料：{{.Memory}}\n修订意见：{{.Feedback}}\n上一版候选（供参考）：{{.Base}}"
+  },
+  "backend": {
+    "label": "后端开发",
+    "offline": "从第二行起填写单个完整的 Go 源文件，去掉代码围栏，验收说明另附。",
+    "defaultAgent": "codex",
+    "validation": "提交单个 Go 文件，使用 go/format 检查语法。",
+    "template": "Return ONLY Go source (no fences), package main. Task {{.Title}}. Criteria {{.Criteria}}. The existing type Task has a Status string field. Implement the Go backend change requested by the acceptance criteria; return a standalone source file compatible with this package. Project memory {{.Memory}}. Feedback {{.Feedback}}. Previous candidate: {{.Base}}"
+  },
+  "frontend": {
+    "label": "前端开发",
+    "offline": "从第二行起填写完整的 Team.tsx，去掉代码围栏，验收说明另附。",
+    "defaultAgent": "claude",
+    "validation": "提交完整 Team.tsx，使用 esbuild 检查语法。",
+    "template": "Return ONLY the complete revised Team.tsx with default export Team. Existing APIs and authentication must keep working. Chinese user interface. Task: {{.Title}}\nAcceptance: {{.Criteria}}\nFeedback: {{.Feedback}}\nSelected project memory: {{.Memory}}\nBase component:\n{{.Base}}"
+  }
+}

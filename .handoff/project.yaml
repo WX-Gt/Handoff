@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "stack": "Windows · Go 1.24+ · SQLite · React · TypeScript · esbuild",
+  "setup": "npm.cmd ci",
+  "build": "npm.cmd run build:team",
+  "start": "团队版 npm.cmd run team，个人版 npm.cmd run solo",
+  "test": "npm.cmd run test:handoff\ngo test ./...",
+  "services": "团队版 http://127.0.0.1:8768，个人版 http://127.0.0.1:8769",
+  "resources": [
+    {"kind":"source","path":"Team.tsx","lane":"frontend","agent":"","note":"任务发布与工作区"},
+    {"kind":"source","path":"Projects.tsx","lane":"frontend","agent":"","note":"项目概览和路线"},
+    {"kind":"source","path":"RoadmapEditor.tsx","lane":"frontend","agent":"","note":"路线编辑与建议审阅"},
+    {"kind":"source","path":"roadmap_draft.go","lane":"backend","agent":"","note":"路线分析依据与建议校验"},
+    {"kind":"source","path":"Discovery.tsx","lane":"frontend","agent":"","note":"目录识别与迁移"},
+    {"kind":"source","path":"public/style.css","lane":"frontend","agent":"","note":"页面样式"},
+    {"kind":"source","path":"main.go","lane":"backend","agent":"","note":"任务状态流转"},
+    {"kind":"source","path":"team.go","lane":"backend","agent":"","note":"账号与团队接口"},
+    {"kind":"source","path":"execution_export.go","lane":"backend","agent":"","note":"交接包导出"},
+    {"kind":"reference","path":"USER_GUIDE.md","lane":"","agent":"","note":"使用手册"}
+  ]
+}
