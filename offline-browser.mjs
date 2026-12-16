@@ -330,8 +330,12 @@ async function run(mode) {
           await until(()=>active.sub.exitCode!==null);
           assert.notEqual(active.sub.exitCode,0);
         }else{
+          await file('confirm-plan',{run:pair.run,seq:2,text:"核对远端接口"});
           const result=join(dir,'RESULT.md');
           await writeFile(result,(await readFile(result,'utf8'))+'远端结果\n<!-- handoff-done -->\n');
+          await until(async()=> (await file('status',{run:pair.run})).prepared);
+          const preview=await file('inspect-result',{run:pair.run,seq:3});
+          await file('confirm-submit',{run:pair.run,seq:3,receipt:preview.receipt});
           await until(()=>active.sub.exitCode!==null);
           assert.equal(active.sub.exitCode,0,active.log());
           const current=await (await a.request.get(base+'/api/tasks/'+t.id)).json();
@@ -370,12 +374,29 @@ async function run(mode) {
       assert.equal(await a.evaluate(()=>navigator.clipboard.readText()),copied);
       if(process.env.HANDOFF_UI_CHECK==='1')await a.screenshot({path:'review-'+mode+'.png'});
       const card=a.getByRole('region',{name:'文件路径交接'});
+      assert.match(copied,/DRAFT\.md/);
+      assert.doesNotMatch(copied,/<!-- handoff-done -->/);
+      await a.getByText('更多交接操作',{exact:true}).click();
+      const path=await card.locator('code').innerText();
+      assert.ok(copied.includes(path));assert.match(await readFile(path,'utf8'),/PROGRESS.md/);
+      const dir=dirname(path);
+      await writeFile(join(dir,'DRAFT.md'),'待接续草稿');
+      await button(card,'保存检查点').click();
+      await button(card,'审阅执行方案').click();
+      const plan=card.getByLabel('执行方案',{exact:true});
+      assert.equal(await plan.inputValue(),'待接续草稿');
+      await plan.fill('认领人修改后的执行方案');
+      await button(card,'确认方案').click();
+      await button(card,'复制执行提示词').click();
+      await a.getByText('执行提示词已复制',{exact:true}).waitFor();
+      const approved=await a.evaluate(()=>navigator.clipboard.readText());
+      assert.match(approved,/认领人修改后的执行方案/);
+      assert.match(approved,/<!-- handoff-done -->/);
       const manual=card.getByText('手动回交',{exact:true});
       await manual.click();
       await button(card,'选择结果文件').waitFor();
       await card.getByLabel('回交内容').fill('回交草稿');
       await manual.click();
-      await a.getByText('更多交接操作',{exact:true}).click();
       await manual.click();
       assert.equal(await card.getByLabel('回交内容').inputValue(),'回交草稿');
       const grant=a.locator('#task-grant');
@@ -391,11 +412,7 @@ async function run(mode) {
         await card.screenshot({path:join(process.env.HANDOFF_KIT_SNAP,'kit-'+mode+'.png')});
         await grant.screenshot({path:join(process.env.HANDOFF_KIT_SNAP,'grant-'+mode+'.png')});
       }
-      await button(card,'复制交接提示词').waitFor();
-      const path=await card.locator('code').innerText();
-      assert.ok(copied.includes(path));assert.match(await readFile(path,'utf8'),/PROGRESS.md/);
-      const dir=dirname(path);
-      await writeFile(join(dir,'DRAFT.md'),'待接续草稿');
+      await button(card,'复制执行提示词').waitFor();
       const progress=join(dir,'PROGRESS.md');
       await writeFile(progress,(await readFile(progress,'utf8')).split('\n')[0]+'\n## 已完成\n已完成接口验证\n\n## 下一步\n核验撤权');
       await button(card,'保存检查点').click();
@@ -412,6 +429,12 @@ async function run(mode) {
       if(process.env.HANDOFF_UI_CHECK==='1')await a.screenshot({path:'review-phone-'+mode+'.png'});
       const result=join(dir,'RESULT.md');
       await writeFile(result,(await readFile(result,'utf8'))+'撤权时必须重新校验权限。\n<!-- handoff-done -->\n');
+      await button(card,'预览成果').click({timeout:14000});
+      const review=card.getByRole('dialog',{name:'预览成果'});
+      await review.getByText('撤权时必须重新校验权限。',{exact:true}).first().waitFor();
+      assert.equal(await button(a,'通过第 1 版').count(),0);
+      assert.ok(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await button(review,'确认送审').click();
       await button(a,'通过第 1 版').click({timeout:12000});
       await button(a,'记录').click();
       await a.locator('.work-log article').first().locator('.progress-parts,pre:visible').filter({hasText:'已完成接口验证'}).waitFor();
@@ -437,7 +460,7 @@ async function run(mode) {
       const firstPrompt=await a.evaluate(()=>navigator.clipboard.readText());
       assert.match(firstPrompt,/TASK.md/);
       assert.match(firstPrompt,/RESULT\.md/);
-      assert.match(firstPrompt,/<!-- handoff-done -->/);
+      assert.doesNotMatch(firstPrompt,/<!-- handoff-done -->/);
       await button(a,'复制交接提示词').click();
       await a.getByText(/^已复制，请粘贴/).waitFor();
       assert.equal(await a.evaluate(()=>navigator.clipboard.readText()),firstPrompt);
@@ -458,7 +481,7 @@ async function run(mode) {
       assert.ok(!(await a.evaluate(()=>navigator.clipboard.readText())).includes('/home/ubuntu'));
       await a.unroute('**/api/local/handoff');
       await a.unroute('**/api/file-handoff');
-      console.log('PASS',mode,'file path, progress, ZIP, automatic review, approved experience recall, 390px');
+      console.log('PASS',mode,'file path, plan approval, progress, ZIP, result preview, owner submission, approved experience recall, 390px');
       const desktop=await a.context().newPage();
       desktop.setDefaultTimeout(6500);
       await desktop.addInitScript(()=>{window.chrome.webview={postMessage:()=>{}}});

@@ -23,6 +23,9 @@ const progressTemplate = "## 已完成\n\n## 正在做\n\n## 已尝试与决策\
 var staleRun = errors.New("任务、资料或交接批次已变化，请重新打开任务")
 
 type checkpoint struct {
+	Plan     string            `json:"plan,omitempty"`
+	Prepared string            `json:"prepared,omitempty"`
+	Early    string            `json:"early,omitempty"`
 	Device   string            `json:"device,omitempty"`
 	Seq      int               `json:"seq"`
 	At       string            `json:"at"`
@@ -70,6 +73,7 @@ func (c checkpoint) addTo(t Task, d *packet) {
 }
 func (a *App) issue(t Task, p Project, c checkpoint, imported bool) (Task, error) {
 	c.Device = ""
+	c.Plan, c.Prepared, c.Early = "", "", ""
 	t.FileRun = token()[:20]
 	t.AgentProgress = nil
 	if _, e := a.db.query("INSERT INTO file_runs VALUES(?,?,0,?)", t.FileRun, t.ID, asJSON(c)); e != nil {
@@ -288,10 +292,27 @@ func readPoint(t Task, read fileReader) (checkpoint, error) {
 	}
 	return c, nil
 }
-func (a *App) syncPoint(t Task, c checkpoint, read fileReader) (checkpoint, error) {
+func (a *App) receiveFiles(t Task, c checkpoint, read fileReader) (checkpoint, error) {
 	next, e := readPoint(t, read)
 	if e != nil {
 		return c, e
+	}
+	// A completion marker only stages the result for its owner's review.
+	report, e := read("RESULT.md", (512<<10)+128)
+	if e != nil {
+		return c, e
+	}
+	report = strings.TrimRight(report, "\r\n")
+	next.Plan = c.Plan
+	if strings.HasSuffix(report, "\n"+doneLine) {
+		if _, err := importResult(t, report); err != nil {
+			return c, err
+		}
+		if c.Plan == "" || digest(report) == c.Early {
+			next.Early = digest(report)
+		} else {
+			next.Prepared = report
+		}
 	}
 	next.Seq = c.Seq
 	next.Device = c.Device
@@ -318,32 +339,78 @@ func (a *App) scan(t Task, c checkpoint) (checkpoint, error) {
 	defer closeDir()
 	return a.receiveFiles(t, c, read)
 }
-func (a *App) receiveFiles(t Task, c checkpoint, read fileReader) (checkpoint, error) {
-	report, e := read("RESULT.md", (512<<10)+128)
-	if e != nil {
-		return c, e
+
+// The approved plan is immutable for this batch. Only the owner-facing API
+// can authorize execution and convert the exact preview into a review version.
+func (a *App) reviewFiles(t Task, c checkpoint, q fileRequest) (map[string]any, error) {
+	if !t.SyncRun {
+		var err error
+		c, err = a.scan(t, c)
+		if err != nil {
+			return nil, err
+		}
 	}
-	report = strings.TrimRight(report, "\r\n")
-	finished := strings.HasSuffix(report, "\n"+doneLine)
-	if !finished {
-		return a.syncPoint(t, c, read)
+	if q.Seq != c.Seq {
+		return nil, errors.New("交接内容已更新，请重新打开预览后确认")
 	}
-	next, e := importResult(t, strings.TrimSuffix(report, doneLine))
-	if e != nil {
-		return c, e
+	switch q.Action {
+	case "inspect-plan":
+		if c.Plan != "" {
+			return nil, staleRun
+		}
+		return map[string]any{"text": c.Draft}, nil
+	case "confirm-plan":
+		plan := strings.TrimSpace(q.Text)
+		if strings.ContainsRune(plan, 0) || likelySecret.MatchString(plan) {
+			return nil, errors.New("方案含无效字符或疑似凭证，请移除后再确认")
+		}
+		if c.Plan != "" || plan == "" || len(plan) > 64<<10 {
+			return nil, errors.New("请核对方案状态，方案不能为空且不得超过 64 KiB")
+		}
+		c.Plan = plan
+		t.record("plan-confirmed", t.Owner, "folder", len(t.Versions)+1)
+		err := a.db.batch(statement{"UPDATE file_runs SET payload=? WHERE id=? AND task=?", []string{asJSON(c), t.FileRun, t.ID}},
+			statement{"UPDATE tasks SET payload=? WHERE id=?", []string{asJSON(t), t.ID}})
+		if err != nil {
+			return nil, err
+		}
+		a.board.update(t)
+		return map[string]any{"ok": true}, nil
 	}
-	c, e = a.syncPoint(t, c, read)
-	if e != nil {
-		return c, e
+	report := c.Prepared
+	if q.Text != "" {
+		if t.SyncRun || report != "" || c.Early != "" {
+			return nil, errors.New("请先核对当前批次的同步结果")
+		}
+		report = q.Text
+	}
+	if c.Plan == "" || report == "" {
+		return nil, errors.New("请先确认方案，并等待 Agent 完成结果")
+	}
+	next, err := importResult(t, report)
+	if err != nil {
+		return nil, err
+	}
+	v := &next.Versions[len(next.Versions)-1]
+	if q.Action == "inspect-result" {
+		return map[string]any{"text": v.Body, "receipt": digest(report)}, nil
+	}
+	if q.Action != "confirm-submit" || q.Receipt != digest(report) {
+		return nil, staleRun
 	}
 	next.SyncRun = false
-	next.Versions[len(next.Versions)-1].Summary = "文件交接 · 自动回交"
-	next.record("imported", t.Owner, "folder", len(next.Versions))
+	v.Summary = "文件交接 · 认领人确认送审"
+	next.record("submitted", t.Owner, "folder", len(next.Versions))
 	attachProgress(next, c)
-	_, e = a.save(next)
-	return c, e
+	if _, err = a.save(next); err != nil {
+		return nil, err
+	}
+	return map[string]any{"ok": true}, nil
 }
 func attachProgress(t Task, c checkpoint) {
+	if c.Plan != "" {
+		t.Versions[len(t.Versions)-1].Memory["执行方案"] = []Source{{"PLAN-" + t.FileRun, "项目", "认领人确认的执行方案", c.Plan}}
+	}
 	if c.Progress != "" {
 		t.Versions[len(t.Versions)-1].Memory["接续记录"] = []Source{{"PROGRESS-" + t.FileRun, "项目", "最近保存的交接进度", c.Progress}}
 	}
@@ -386,6 +453,7 @@ func workEntry(t Task, c checkpoint) statement {
 }
 
 type fileRequest struct {
+	Text, Receipt               string
 	Device                      string
 	Files                       map[string]string
 	ID, Run, Action, KitUpdated string
@@ -492,6 +560,20 @@ func (a *App) fileHandoffAPI(w http.ResponseWriter, r *http.Request, u string) {
 	if stale && t.SyncRun && q.Action == "status" {
 		warning = "执行范围已更新，设备同步已暂停。收回时保留草稿和进度，只恢复仍获授权且基线未变化的文件。"
 	}
+	switch q.Action {
+	case "inspect-plan", "confirm-plan", "inspect-result", "confirm-submit":
+		if stale {
+			fail(errors.New("执行范围已更新，请刷新交接依据"))
+			return
+		}
+		reply, err := a.reviewFiles(t, c, q)
+		if err != nil {
+			fail(err)
+			return
+		}
+		jsonOut(w, 200, reply)
+		return
+	}
 	if t.SyncRun && q.Action != "status" && q.Action != "recover" {
 		fail(errors.New("请先收回本机"))
 		return
@@ -565,6 +647,7 @@ func (a *App) fileHandoffAPI(w http.ResponseWriter, r *http.Request, u string) {
 			t.SyncRun = q.Action == "pair"
 			t, e = a.issue(t, p, c, q.Action == "restore")
 			if e == nil {
+				c, e = a.point(t)
 				delete(a.links.sessions, t.ID)
 				if t.SyncRun {
 					code = a.links.invite(t)
@@ -592,6 +675,9 @@ func (a *App) fileHandoffAPI(w http.ResponseWriter, r *http.Request, u string) {
 		return
 	}
 	info := map[string]any{"path": path, "run": t.FileRun, "warning": warning, "seq": c.Seq, "at": c.At, "progress": c.Progress, "changes": len(c.Changes), "draft": len(c.Draft), "canSync": a.links.address != ""}
+	info["plan"] = c.Plan
+	info["prepared"] = c.Prepared != ""
+	info["early"] = c.Early != ""
 	if c.Device != "" {
 		info["device"] = true
 		info["path"] = ""

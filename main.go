@@ -490,14 +490,12 @@ func (a *App) action(r Request) (Task, error) {
 		t.Error = ""
 		r.record(&t, "queued", "workspace", len(t.Versions)+1)
 	case "import-result":
+		if t.FileRun != "" {
+			return t, errors.New("请在工作进度中确认方案，再预览成果并确认送审")
+		}
 		t, e = importResult(t, r.Report)
 		if e != nil {
 			return t, e
-		}
-		if t.FileRun != "" {
-			if c, err := a.point(t); err == nil {
-				attachProgress(t, c)
-			}
 		}
 		r.record(&t, "imported", "markdown", len(t.Versions))
 	case "external-draft":

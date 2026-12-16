@@ -1154,3 +1154,19 @@ main.workspace.hf-shell .ws-detail .kit-import textarea{min-height:112px;width:1
  .hf-shell .kit-primary .kit-buttons button{flex:auto}
  .hf-shell .kit-import .kit-line button{width:100%}
 }
+.hf-shell .kit-primary details{margin-bottom:12px}
+.hf-shell dialog.kit-review{
+ width:min(720px,94vw);max-height:88dvh;padding:0;margin:auto;border:1px solid var(--hf-line);
+ border-radius:16px;background:var(--hf-paper);color:var(--hf-ink);box-shadow:0 18px 60px #4026142b
+}
+.hf-shell dialog.kit-review[open]{display:flex;flex-direction:column}
+.hf-shell .kit-review::backdrop{background:rgba(45,34,27,.36)}
+.hf-shell .kit-review-title{padding:18px 22px 12px;font:600 21px/1.5 var(--hf-serif,serif);border-bottom:1px solid var(--hf-line)}
+.hf-shell .kit-review-title small{display:block;font:400 12px/1.6 var(--hf-sans);color:var(--hf-ink-3)}
+.hf-shell .kit-review-body{padding:18px 22px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere;font:400 15px/1.8 var(--hf-sans)}
+.hf-shell .kit-review-body>p{white-space:pre-wrap;margin:6px 0 18px;color:var(--hf-ink-2)}
+.hf-shell .kit-review-body textarea{display:block;width:100%;margin:6px 0 10px;font:inherit;padding:12px;resize:vertical}
+.hf-shell .kit-review-body details{margin-bottom:12px}
+.hf-shell .kit-review-body pre,.hf-shell .kit-primary details pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:none}
+.hf-shell .kit-review>p[role=alert]{margin:0;padding:8px 22px}
+.hf-shell .kit-review>.kit-buttons{padding:14px 22px;justify-content:flex-end;border-top:1px solid var(--hf-line);background:var(--hf-wash)}

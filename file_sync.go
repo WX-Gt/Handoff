@@ -144,6 +144,9 @@ func (a *App) exchangeFiles(id, hash string, q wire.SyncRequest) (wire.SyncReply
 		delete(a.links.sessions, id)
 		return out, staleRun
 	}
+	if s.paired && (t.Status == "review" || t.Status == "delivered") && !t.SyncRun {
+		return wire.SyncReply{Done: true}, nil
+	}
 	requestHash := digest(asJSON(q))
 	if s.paired && q.Action == "push" && s.last == requestHash {
 		return s.reply, nil
@@ -195,12 +198,8 @@ func (a *App) exchangeFiles(id, hash string, q wire.SyncRequest) (wire.SyncReply
 		return out, e
 	}
 	out.Seq = c.Seq
-	out.Done = strings.HasSuffix(strings.TrimRight(q.Files["RESULT.md"], "\r\n"), "\n"+doneLine)
 	// A lost response may be retried with the exact same request.
 	s.last = requestHash
 	s.reply = out
-	if out.Done {
-		s.expires = time.Now().Add(2 * time.Minute)
-	}
 	return out, nil
 }

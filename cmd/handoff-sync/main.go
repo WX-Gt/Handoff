@@ -120,7 +120,7 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	fmt.Printf("请读取「%s」，核对权限、记忆、进度与草稿。每阶段更新 PROGRESS.md，完成后按约定填写 RESULT.md。\n", path)
+	fmt.Printf("请读取「%s」，先在 DRAFT.md 提出方案并暂停。收到认领人确认的执行提示词后再执行，更新 PROGRESS.md 并按约定填写 RESULT.md，等认领人确认送审。\n", path)
 	fmt.Println("请保持本窗口运行。只同步进度、草稿、结果和授权修改的附件。")
 	seq := init.Seq
 	var pending map[string]string

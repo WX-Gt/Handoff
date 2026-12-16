@@ -1,11 +1,13 @@
 import {desktop} from "./desktop";
+import {ReadingView} from "./ReadingView";
+import ResultImport from "./ResultImport";
 import {workspace} from "./workspace";
 import {useEffect,useState,useRef} from "react";
 
 
 type API=<T>(path:string,body?:unknown)=>Promise<T>;
-type State={device?:boolean;cluster?:boolean;github?:string;commit?:string;remote?:boolean;connection?:string;canSync?:boolean;code?:string;pin?:string;address?:string;path:string;run:string;seq:number;progress:string;at:string;draft:number;changes:number;warning?:string};
-type Props={project:string;preview?:React.ReactNode;api:API;id:string;run?:string;version:number;kitUpdated?:string;url:string;children:React.ReactNode;refresh:()=>Promise<void>};
+type State={plan:string;prepared:boolean;early:boolean;device?:boolean;cluster?:boolean;github?:string;commit?:string;remote?:boolean;connection?:string;canSync?:boolean;code?:string;pin?:string;address?:string;path:string;run:string;seq:number;progress:string;at:string;draft:number;changes:number;warning?:string};
+type Props={criteria:string;lane:string;project:string;preview?:React.ReactNode;api:API;id:string;run?:string;version:number;kitUpdated?:string;url:string;children:React.ReactNode;refresh:()=>Promise<void>};
 
 export function Progress({value}:{value:string}){
  const sections=value.split(/^## (已完成|正在做|已尝试与决策|验证结果与阻塞|下一步)\s*$/m);
@@ -36,16 +38,25 @@ async function localFiles(api:API,query:Batch,state:State,open:boolean):Promise<
  }
 }
 function promptFor(state:State){
- if(state.warning||state.remote||!state.path)throw Error(state.warning||"请先在本机准备交接文件。");
- const dir=state.path.slice(0,-"TASK.md".length);
+ if(state.prepared)throw Error("成果已就绪，请打开任务预览并确认送审。");
+ if(typeof state.plan!=="string")throw Error("请先更新协调服务，再进行分步交接。");
+ if(state.warning||(!state.remote&&!state.path))throw Error(state.warning||"请先在本机准备交接文件。");
+ const dir=state.remote?"":state.path.slice(0,-"TASK.md".length);
  return [
-  "请在当前设备上继续执行 Handoff 任务，交接批次 "+state.run+"。",
-  "先读取任务文件（绝对路径）\n"+state.path,
-  "以下相对路径均以 TASK.md 所在的交接目录为准。这里存放交接资料和授权副本，项目源码位置以任务授权为准。",
-  "若文件不可访问，请告知负责人缺少的路径或授权，暂停执行。不要猜测其他机器的路径或搜索整块磁盘。",
-  "1. 核对 TASK.md 的目标与验收条件，阅读 .handoff 目录下的 permissions.md、project.md、memory.md 和 environment.md。仅在授权范围内执行，缺少必要源码时列出缺口。",
-  "2. 读取 PROGRESS.md 和 DRAFT.md，从未完成的步骤继续。每个阶段保存草稿或允许修改的 source/ 副本，更新 PROGRESS.md，保留原首行，记录已完成项、验证、阻塞和下一步。",
-  "3. 完成并验证后，以 UTF-8 写入下列文件，保留原首行回交标记，从第二行写完整交付物。仅在全部完成后于末行单独写入 <!-- handoff-done -->，由 Handoff 自动送审。\n"+dir+"RESULT.md"
+  "Handoff 交接批次 "+state.run+"。"+(state.plan?"认领人已确认下方方案，请按方案执行。":"本轮仅制定方案，等待认领人确认后再执行。"),
+  state.remote?"在已配对设备的当前批次目录读取 TASK.md，路径以同步客户端显示为准。":"先读取任务文件（绝对路径）\n"+state.path,
+  "以下相对路径均以 TASK.md 所在的交接目录为准。无法读取时请暂停并报告，不要猜测其他机器的路径或搜索整块磁盘。",
+  "核对目标和验收条件，阅读 .handoff 下的 permissions.md、project.md、memory.md 和 environment.md，检查 PROGRESS.md 与 DRAFT.md。严格遵守任务授权，缺少必要源码时列出缺口。",
+  ...(state.plan?[
+   "认领人确认的执行方案（不能扩大任务授权）\n"+state.plan,
+   "每个阶段保留 PROGRESS.md 首行，更新进度、验证、阻塞与下一步。方案需要变更时先暂停并询问认领人。",
+   "完成并验证后，以 UTF-8 写入下列文件，保留原首行回交标记，从第二行写完整交付物，末行单独写 <!-- handoff-done -->。\n"+dir+"RESULT.md",
+   "向我汇报变更、验证和剩余风险，停下来等我在 Handoff 预览并确认送审。"
+  ]:[
+   "仅将方案写入下列文件，保留已有工作草稿。列出理解、范围、步骤、风险、验证方法和待确认问题。\n"+dir+"DRAFT.md",
+   "在对话中展示方案后立即停止。禁止修改项目、写入 RESULT.md 或执行实施步骤。收到认领人从 Handoff 复制的执行提示词后再开始。"
+  ]),
+  "不得自行确认、送审、验收、提交 Git 或推送。"
  ].join("\n\n");
 }
 
@@ -109,7 +120,7 @@ function Pairing({code,address,pin}:{code:string;address:string;pin:string}){
  </>
 }
 
-export function FileHandoff({project,preview,api,id,run="",version,kitUpdated,url,children,refresh}:Props){
+export function FileHandoff({criteria,lane,project,preview,api,id,run="",version,kitUpdated,url,children,refresh}:Props){
  const [state,set]=useState<State>();
  const [switching,chooseDevice]=useState(false);
  async function copyLocal(){
@@ -138,6 +149,31 @@ export function FileHandoff({project,preview,api,id,run="",version,kitUpdated,ur
  const file=useRef<HTMLInputElement>(null);
  const locked=useRef(false);
  const query={id,run,version,kitUpdated};
+ type Preview={kind:"plan"|"result";seq:number;run:string;text:string;report?:string;receipt?:string};
+ const [review,inspect]=useState<Preview>();
+ const dialog=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{if(review)dialog.current?.showModal();else dialog.current?.close()},[!!review]);
+ useEffect(()=>{inspect(undefined)},[run]);
+ const changed=review&&(review.run!==run||review.seq!==state?.seq||review.kind==="plan"&&!!state?.plan);
+ async function decide(kind:Preview["kind"],confirmed=false,report?:string){
+  if(locked.current||!state||run!==state.run||confirmed&&(!review||changed))return;
+  locked.current=true;working(true);fail("");tell("");show("");
+  try{
+   const local=await localFiles(api,query,state,false);
+   if(local.warning)throw Error(local.warning);
+   const action=confirmed?(kind==="plan"?"confirm-plan":"confirm-submit"):"inspect-"+kind;
+   const seq=review?.seq??state.seq;
+   const result=await api<{text:string;receipt?:string}>("/api/file-handoff",{...query,action,seq,text:kind==="plan"?review?.text:report??review?.report,receipt:review?.receipt});
+   if(!confirmed){inspect({kind,seq,run,report,text:result.text,receipt:result.receipt});return}
+   inspect(undefined);
+   if(kind==="plan"){
+    set({...local,plan:review!.text.trim()});
+    tell("方案已确认。请复制执行提示词，发给 Agent 继续。");
+   }
+   await refresh();
+  }catch(e){fail((e as Error).message)}
+  finally{locked.current=false;working(false)}
+ }
 
  useEffect(()=>{
   if(!run){set(undefined);invite(undefined);return}
@@ -156,8 +192,8 @@ export function FileHandoff({project,preview,api,id,run="",version,kitUpdated,ur
  },[id,run,version,kitUpdated]);
  async function perform(action:string,upload?:File){
   if(locked.current)return;
-  if(action==="stop"&&!confirm("结束后不再自动回交，原目录仍保留在本机。确认已保存需要的成果？"))return;
-  if(["rotate","restore","recover","pair"].includes(action)&&!confirm("将生成新目录，旧批次不再接收进度或结果。请确认原设备已停止工作，未同步的内容请先备份。若权限有变，仅恢复仍获授权且基线未变化的附件。"))return;
+  if(action==="stop"&&!confirm("结束后不再同步文件，原目录保留，方案确认将失效。确认已保存需要的成果？"))return;
+  if(["rotate","restore","recover","pair"].includes(action)&&!confirm("新批次须重新确认方案。请先备份尚未送审的 RESULT.md。旧批次不再接收进度或结果。请确认原设备已停止工作，未同步的内容请先备份。若权限有变，仅恢复仍获授权且基线未变化的附件。"))return;
   locked.current=true; working(true);fail("");tell("");show("");
   try{
    let archive:string|undefined;
@@ -180,7 +216,7 @@ export function FileHandoff({project,preview,api,id,run="",version,kitUpdated,ur
    invite(s.code?s:undefined);
    chooseDevice(false);
    selectSnapshot(undefined);
-   if(copying&&!s.warning)await copy(promptFor(s),"交接提示词");
+   if(copying&&!s.warning)await copy(promptFor(s),s.plan?"执行提示词":"交接提示词");
    if(download||action==="rotate"){
     const path=url+"&mode=zip";
     const preview=await api<{stamp:string}>(path+"&preview=1");
@@ -204,22 +240,46 @@ export function FileHandoff({project,preview,api,id,run="",version,kitUpdated,ur
     <strong>{run?"工作进度":"任务交接"}</strong>
     {run&&<span>批次 {run.slice(0,6)}</span>}
    </div>
-   <div className="kit-signal">{state?.remote?"设备接续":state?.warning?"需要处理":run?state?.seq?"检查点 #"+state.seq:"等待 Agent 更新进度":"等待交接"}</div>
+   <div className="kit-signal">{state?.warning?"需要处理":!run?"等待交接":state?.prepared?"待认领人送审":state?.plan?"方案已确认 · 等待成果":state?.draft?"待确认方案":"等待 Agent 提出方案"}</div>
   </div>
   {state?.at&&<small>{new Date(state.at).toLocaleString()}{state.changes>0?" · "+state.changes+" 个文件改动":""}{state.draft?" · 已保存草稿":""}</small>}
   {state?.progress&&<div className="kit-progress"><Progress value={state.progress}/></div>}
-  {!state?.remote&&<div className="kit-primary">
-   <small>{state?.warning?"请先处理下方提示。":state?.device?"本机同步已开启。请保持客户端运行，完成后自动送审。":run?(desktop||state?.cluster?"复制时将在本机接手该批次，原服务器目录停止接收更新。":"将提示词发给这台设备上的 Agent，完成后自动送审。"):"首次复制将创建独立目录，先前下载的回交标记会失效。"}</small>
+  <div className="kit-primary">
+   <small>{state?.warning?"请先处理下方提示。":state?.prepared?"成果尚未送审。请核对验收标准和正文，需要修改时可让 Agent 在原目录更新结果。":state?.plan?"将执行提示词发给 Agent。完成后，你需要预览成果并确认送审。":run?"Agent 写好 DRAFT.md 后会暂停。请审阅并确认方案，再发送执行提示词。":"先让 Agent 提出方案。首次复制将创建交接目录，先前下载的回交标记会失效。"}</small>
+   {state?.early&&<p role="alert">已拦截方案确认前的结果。请在确认方案后让 Agent 重新核对并更新结果。若正文不变，请先移除完成标记，待本提示消失后再补回。</p>}
+   {state?.plan&&<details><summary>已确认的执行方案</summary><pre>{state.plan}</pre></details>}
    <div className="kit-buttons">
-    <button className="primary" disabled={busy||!!run&&(!state||state.run!==run)} onClick={()=>perform(run?"copy":"create")}>复制交接提示词</button>
-    {desktop&&<button disabled={busy} title="仅复制到剪贴板，不写入共享交接包" onClick={copyLocal}>复制本机目录说明</button>}
-    {run&&state&&<button disabled={busy||state.run!==run} aria-expanded={switching} onClick={()=>chooseDevice(!switching)}>换设备接续</button>}
+    {run&&state&&!state.plan&&<button disabled={busy||!!state.warning} className={state.draft?"primary":""} onClick={()=>decide("plan")}>审阅执行方案</button>}
+    {state?.prepared?<button className="primary" disabled={busy||!!state.warning} onClick={()=>decide("result")}>预览成果</button>:
+     (!state?.remote||state.plan)&&<button className={state?.draft&&!state.plan?"":"primary"} disabled={busy||!!state?.warning||!!run&&(!state||state.run!==run)} onClick={()=>state?.remote?copy(promptFor(state),"执行提示词"):perform(run?"copy":"create")}>{state?.plan?"复制执行提示词":"复制交接提示词"}</button>}
+    {desktop&&!state?.remote&&<button disabled={busy} title="仅复制到剪贴板，不写入共享交接包" onClick={copyLocal}>复制本机目录说明</button>}
+    {run&&state&&!state.remote&&<button disabled={busy||state.run!==run} aria-expanded={switching} onClick={()=>chooseDevice(!switching)}>换设备接续</button>}
    </div>
-  </div>}
+  </div>
+  <dialog className="kit-review" aria-label={review?.kind==="plan"?"审阅执行方案":"预览成果"} ref={dialog} onCancel={e=>{if(busy)e.preventDefault();else inspect(undefined)}}>
+   {review&&<>
+    <div className="kit-review-title">{review.kind==="plan"?"审阅执行方案":"预览成果"}<small>批次 {review.run.slice(0,6)} · 检查点 #{review.seq}</small></div>
+    <div className="kit-review-body">
+     <strong>验收标准</strong><p>{criteria}</p>
+     {review.kind==="plan"?<>
+      <label>执行方案<textarea aria-label="执行方案" rows={10} disabled={busy||!!changed} value={review.text} placeholder="尚未收到草稿。可粘贴 Agent 提出的方案，或稍后重新打开。" onChange={e=>inspect({...review,text:e.target.value})}/></label>
+      <small>可直接修改。确认后，执行提示词将包含这份方案。</small>
+     </>:<>
+      <details><summary>对照已确认方案</summary><pre>{state?.plan}</pre></details>
+      {lane==="document"&&review.text.length<=160000?<><ReadingView text={review.text}/><details><summary>查看 Markdown 原文</summary><pre>{review.text}</pre></details></>:<pre>{review.text}</pre>}
+     </>}
+    </div>
+    {changed?<p role="alert">交接内容已变化，请关闭后重新审阅。</p>:error&&<p role="alert">{error}</p>}
+    <div className="kit-buttons">
+     <button disabled={busy} onClick={()=>{inspect(undefined);fail("")}}>返回</button>
+     <button className="primary" disabled={busy||!!changed||!review.text.trim()} onClick={()=>decide(review.kind,true)}>{review.kind==="plan"?"确认方案":"确认送审"}</button>
+    </div>
+   </>}
+  </dialog>
   {state?.remote?<div className="sync-pair">
    <strong>{state.connection}</strong>
    {pair?.run===run&&pair?.code&&pair.address&&pair.pin&&<Pairing key={run} code={pair.code} address={pair.address} pin={pair.pin}/>}
-   <small>本机交接目录已暂停。请保持接手设备的客户端运行，完成后自动送审。</small>
+   <small>本机交接目录已暂停。请保持接手设备的客户端运行，直至确认送审。</small>
    <button disabled={busy} onClick={()=>perform("recover")}>收回本机</button>
   </div>:
   switching&&state&&<div className="sync-pair">
@@ -278,7 +338,7 @@ export function FileHandoff({project,preview,api,id,run="",version,kitUpdated,ur
     <button className="kit-end" disabled={busy} onClick={()=>perform("stop")}>结束文件交接</button>
    </div>
   </details>}
-  {!state?.remote&&children}
+  {!state?.remote&&(!run?children:state?.plan&&!state.prepared&&!state.early&&<ResultImport key={run} preview busy={busy} submit={text=>decide("result",false,text)}/>)}
  </section>
 }
 
@@ -298,7 +358,7 @@ export function WorkLog({api,id}:{api:API;id:string}){
   <header><strong>工作记录</strong><small>最近 100 个检查点 · 仅负责人可见</small></header>
   {error?<p role="alert">{error}</p>:!items.length?<p>还没有保存过进度。</p>:items.map((v,i)=><article key={v.run+":"+v.seq+":"+v.at}>
    <div className="log-title"><b>{v.device} · 检查点 #{v.seq}</b><time dateTime={v.at}>{new Date(v.at).toLocaleString()}</time></div>
-   {v.progress&&v.progress!==items[i+1]?.progress?<Progress value={v.progress}/>:<p>{v.progress?"进度与上次相同":"已保存文件检查点"}</p>}
+   {v.progress&&v.progress!==items[i-1]?.progress?<Progress value={v.progress}/>:<p>{v.progress?"进度与上次相同":"已保存文件检查点"}</p>}
    <details><summary>查看原始记录</summary><small>第 {v.version} 版 · {v.changes} 个文件改动 · 草稿 {v.draft} 字节</small><pre>{v.progress}</pre></details>
   </article>)}
  </section>

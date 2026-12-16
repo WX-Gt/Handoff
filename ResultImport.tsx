@@ -1,6 +1,7 @@
 import {useRef,useState} from "react";
 
-export default function ResultImport({submit, busy}: {
+export default function ResultImport({submit, busy, preview=false}: {
+  preview?:boolean;
   submit:(text:string)=>void;
   busy:boolean;
 
@@ -39,7 +40,7 @@ export default function ResultImport({submit, busy}: {
      {error && <p role="alert">{error}</p>}
      <div className="kit-line">
       <small>首行保留回交标记，第二行起填写正文或源码。</small>
-      <button type="button" className="primary" disabled={busy||!!error||!report.trim()} onClick={()=>submit(report)}>提交为候选版本</button>
+      <button type="button" className="primary" disabled={busy||!!error||!report.trim()} onClick={()=>submit(report)}>{preview?"预览回交内容":"提交为候选版本"}</button>
      </div>
     </div>
   </details>;

@@ -11,6 +11,7 @@ export type DeliveryEvent = {
 
 const actions:Record<string,string> = {
   handoff:"生成交接目录",closed:"结束文件交接",
+  "plan-confirmed":"认领人确认方案",submitted:"认领人确认送审",
   merged:"合入项目文件",
   published:"发布任务", claimed:"认领任务", refreshed:"刷新交接依据", queued:"进入执行队列",
   generated:"生成候选", imported:"导入候选", rejected:"退回修订", approved:"批准交付",

@@ -231,11 +231,25 @@ func TestFileRoundTrip(t *testing.T) {
 	call("restore", 1, 200, data)
 	x, _ = a.get(x.ID)
 	call("restore", 2, 409, data)
+	confirm := func(action string, seq int) {
+		q := fileRequest{ID: x.ID, Run: x.FileRun, KitUpdated: x.KitUpdated, Action: action, Seq: seq}
+		if action == "confirm-plan" {
+			q.Text = "核对接口"
+		} else {
+			q.Action = "inspect-result"
+			var preview map[string]string
+			json.Unmarshal([]byte(req("owner", "/api/file-handoff", asJSON(q), 200)), &preview)
+			q.Receipt, q.Action = preview["receipt"], action
+		}
+		req("owner", "/api/file-handoff", asJSON(q), 200)
+	}
+	confirm("confirm-plan", 2)
 	save("RESULT.md", old+"\n过时\n"+doneLine)
 	call("save", 2, 409, nil)
 	save("RESULT.md", x.returnMarker()+"\r\n正式结果\r\n"+doneLine+"\r\n")
 	a.pollFolder(x.ID)
 	a.pollFolder(x.ID)
+	confirm("confirm-submit", 3)
 	x, _ = a.get(x.ID)
 	if x.Status != "review" || len(x.Versions) != 1 || strings.TrimSpace(x.Versions[0].Body) != "正式结果" || len(x.Versions[0].Memory["接续记录"]) != 1 {
 		t.Fatal(x)

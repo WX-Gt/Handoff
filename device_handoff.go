@@ -72,5 +72,5 @@ func (a *App) deviceFiles(t Task, p Project, c checkpoint, q fileRequest) (map[s
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"seq": next.Seq, "done": strings.HasSuffix(strings.TrimRight(q.Files["RESULT.md"], "\r\n"), "\n"+doneLine)}, nil
+	return map[string]any{"seq": next.Seq, "done": false}, nil
 }

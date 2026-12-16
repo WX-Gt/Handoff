@@ -82,7 +82,13 @@ func TestWorkLog(t *testing.T) {
 	write("PROGRESS.md", x.progressHeader()+"\n第一步")
 	post("rotate", 2)
 	write("PROGRESS.md", x.progressHeader()+"\n第二步")
+	req("owner", "/api/file-handoff", asJSON(fileRequest{ID: x.ID, Run: x.FileRun, KitUpdated: x.KitUpdated, Action: "confirm-plan", Seq: 3, Text: "验证流程"}), 200)
 	write("RESULT.md", x.returnMarker()+"\n已完成\n"+doneLine)
+	q := fileRequest{ID: x.ID, Run: x.FileRun, KitUpdated: x.KitUpdated, Action: "inspect-result", Seq: 4}
+	var preview map[string]string
+	json.Unmarshal([]byte(req("owner", "/api/file-handoff", asJSON(q), 200)), &preview)
+	q.Action, q.Receipt = "confirm-submit", preview["receipt"]
+	req("owner", "/api/file-handoff", asJSON(q), 200)
 	x, _ = a.get(x.ID)
 	if x.Status != "review" {
 		t.Fatal(x.Status)
@@ -92,7 +98,7 @@ func TestWorkLog(t *testing.T) {
 		Seq      int
 	}
 	data := post("history", 0)
-	if json.Unmarshal([]byte(data), &entries) != nil || len(entries) != 3 || entries[0].Progress != "第二步" || entries[1].Progress != "第一步" || strings.Contains(data, "不要记录草稿原文") {
+	if json.Unmarshal([]byte(data), &entries) != nil || len(entries) != 4 || entries[0].Progress != "第二步" || entries[1].Progress != "第二步" || entries[2].Progress != "第一步" || strings.Contains(data, "不要记录草稿原文") {
 		t.Fatal(data)
 	}
 	req("bob", "/api/file-handoff", asJSON(fileRequest{ID: x.ID, Action: "history"}), 403)

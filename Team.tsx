@@ -607,7 +607,7 @@ export default function Team() {
                     </div>
                   </details></div>
                 )}
-                {canImport&&<FileHandoff project={project.id} key={[id,t.kitUpdated,versions.length].join(":")} api={api} id={id} run={t.fileRun} version={versions.length} kitUpdated={t.kitUpdated} url={handoffURL} refresh={loadBoard} preview={experiences.length>0&&<div className="recall-preview">
+                {canImport&&<FileHandoff project={project.id} criteria={t.criteria} lane={t.lane} key={[id,t.kitUpdated,versions.length].join(":")} api={api} id={id} run={t.fileRun} version={versions.length} kitUpdated={t.kitUpdated} url={handoffURL} refresh={loadBoard} preview={experiences.length>0&&<div className="recall-preview">
                     <button onClick={()=>choosePane("memory")}>匹配 {experiences.length} 条经验 · 查看全部依据 →</button>
                     <div>{experiences[0].body}</div><small>{experiences[0].name}</small>
                   </div>}>

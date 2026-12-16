@@ -46,13 +46,16 @@ func TestDesktopHandoff(t *testing.T) {
 		t.Fatal(info)
 	}
 	q.Seq = 1
+	call(fileRequest{Action: "confirm-plan", Seq: 1, Text: "先验证接口"}, 200)
 	names["RESULT.md"] = task.returnMarker() + "\n本机回交\n" + doneLine
 	q.Files["extra"] = "unauthorized"
 	call(q, 409)
 	delete(q.Files, "extra")
-	if call(q, 200)["done"] != true {
-		t.Fatal("missing submission")
+	if call(q, 200)["done"] != false {
+		t.Fatal("premature submission")
 	}
+	preview := call(fileRequest{Action: "inspect-result", Seq: 2}, 200)
+	call(fileRequest{Action: "confirm-submit", Seq: 2, Receipt: preview["receipt"].(string)}, 200)
 	got, _ := a.get(task.ID)
 	if got.Status != "review" || len(got.Versions) != 1 || got.Versions[0].Body != "本机回交\n" {
 		t.Fatal("unexpected delivery")
